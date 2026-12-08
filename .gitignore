@@ -1,0 +1,15 @@
+
+venv/
+__pycache__/
+*.pyc
+.env
+*.db
+.streamlit/secrets.toml
+.DS_Store
+
+data/uploads/
+
+# Temporary test files
+sample_invoices/invoice_06.txt
+sample_invoices/pdf/test_invoice_06.pdf
+create_test_invoice.py

@@ -1,0 +1,14 @@
+TAX INVOICE
+
+Vendor: GreenLeaf Facility Services
+
+Invoice Number: GL-2098
+Invoice Date: 28-11-2026
+
+Description: Cleaning services
+
+Tax Amount: Rs. 900.00
+
+Total Amount: NOT PROVIDED
+
+Please contact accounts for a corrected invoice.

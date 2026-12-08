@@ -1,0 +1,16 @@
+NOVA CLOUD SERVICES
+
+GST INVOICE
+
+Invoice ID: NCS-44109
+Issued on: 01 December 2026
+
+Supplier: Nova Cloud Services
+Customer: Northstar Accounting Services
+
+Service: Cloud hosting - November
+Net Value: Rs. 25,000.00
+
+IGST @ 18%: Rs. 4,500.00
+
+Amount Payable: Rs. 29,500.00

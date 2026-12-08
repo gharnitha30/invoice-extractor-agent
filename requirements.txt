@@ -1,0 +1,14 @@
+
+streamlit
+fastapi
+uvicorn
+python-multipart
+pymupdf
+pillow
+pytesseract
+pandas
+python-dotenv
+pydantic
+google-genai
+requests
+reportlab

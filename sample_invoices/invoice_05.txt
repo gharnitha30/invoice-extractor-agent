@@ -1,0 +1,16 @@
+INVOICE
+
+Vendor: Metro Packaging Solutions
+
+Invoice Number: MPS-8802
+
+Invoice Date: 15-12-2026
+
+Description: Packaging materials
+Subtotal: Rs. 5,000.00
+
+GST: Rs. 900.00
+
+Total Due: Rs. 5,900.00
+
+This invoice is intentionally dated in the future for review-rule testing.
