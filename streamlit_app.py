@@ -1,10 +1,9 @@
 
-
 import streamlit as st
 import pandas as pd
-import requests 
-
-from database import get_all_invoices, correct_and_resolve_invoice
+import requests
+import json
+import os
 
 st.set_page_config(
     page_title="Invoice Extractor Agent",
@@ -12,147 +11,211 @@ st.set_page_config(
     layout="wide"
 )
 
+API_BASE_URL = os.getenv(
+    "API_BASE_URL",
+    "https://invoice-extractor-agent-oregon.onrender.com"
+).rstrip("/")
+
 st.title("📄 Invoice Extractor Agent")
 st.write("AI-powered vendor invoice processing dashboard")
 
-# Invoice Upload Section
+# -------------------------
+# Upload Invoice
+# -------------------------
+
 st.subheader("Upload a New Invoice")
 
 uploaded_file = st.file_uploader(
-    "Choose an invoice PDF or image",
-    type=["pdf", "png", "jpg", "jpeg"]
+    "Choose an invoice PDF",
+    type=["pdf"]
 )
 
 if uploaded_file is not None:
-
     if st.button("Upload and Process Invoice"):
-
         try:
             files = {
                 "file": (
                     uploaded_file.name,
                     uploaded_file.getvalue(),
-                    uploaded_file.type
+                    "application/pdf"
                 )
             }
 
-            response = requests.post(
-                "http://127.0.0.1:8000/upload",
-                files=files,
-                timeout=120
-            )
+            with st.spinner("Processing invoice... Please wait."):
+                response = requests.post(
+                    f"{API_BASE_URL}/upload",
+                    files=files,
+                    timeout=180
+                )
 
             if response.status_code == 200:
-                st.success("Invoice uploaded and processed successfully!")
-                st.json(response.json())
+                result = response.json()
+                st.success("Invoice processed successfully!")
+                st.json(result)
                 st.rerun()
-
             else:
                 st.error(f"Upload failed: {response.text}")
 
         except requests.exceptions.RequestException as error:
-            st.error(f"Could not connect to the API: {error}")
+            st.error(f"Could not connect to API: {error}")
 
 
-# Load invoice records
-invoices = get_all_invoices()
+# -------------------------
+# Fetch Invoice Records
+# -------------------------
+
+st.divider()
+st.subheader("Invoice Records")
+
+if st.button("Refresh Records"):
+    st.rerun()
+
+try:
+    with st.spinner("Loading invoice records..."):
+        response = requests.get(
+            f"{API_BASE_URL}/invoices",
+            timeout=90
+        )
+        response.raise_for_status()
+        invoices = response.json()
+
+except requests.exceptions.RequestException as error:
+    st.error(f"Could not load invoices: {error}")
+    st.stop()
 
 if not invoices:
     st.info("No invoices have been uploaded yet.")
     st.stop()
 
-# Convert database records into a DataFrame
+# Convert review reasons from JSON strings to lists
+for invoice in invoices:
+    reasons = invoice.get("review_reasons", [])
+
+    if isinstance(reasons, str):
+        try:
+            invoice["review_reasons"] = json.loads(reasons)
+        except (json.JSONDecodeError, TypeError):
+            invoice["review_reasons"] = [reasons] if reasons else []
+
 df = pd.DataFrame(invoices)
 
-# Dashboard metrics
+# -------------------------
+# Dashboard Metrics
+# -------------------------
+
 total_invoices = len(df)
-processed = len(df[df["status"] == "PROCESSED"])
-needs_review = len(df[df["status"] == "NEEDS_HUMAN_REVIEW"])
+processed_count = (
+    df["status"] == "PROCESSED"
+).sum()
+review_count = (
+    df["status"] == "NEEDS_HUMAN_REVIEW"
+).sum()
 
 col1, col2, col3 = st.columns(3)
 
 col1.metric("Total Invoices", total_invoices)
-col2.metric("Processed", processed)
-col3.metric("Needs Human Review", needs_review)
+col2.metric("Processed", int(processed_count))
+col3.metric("Needs Human Review", int(review_count))
+
+# -------------------------
+# Invoice Table
+# -------------------------
 
 st.divider()
-
-# Invoice table
 st.subheader("All Invoices")
 
+display_columns = [
+    "id",
+    "vendor_name",
+    "invoice_date",
+    "total_amount",
+    "tax_amount",
+    "file_name",
+    "status"
+]
+
+available_columns = [
+    column for column in display_columns
+    if column in df.columns
+]
+
 st.dataframe(
-    df[
-        [
-            "id",
-            "vendor_name",
-            "invoice_date",
-            "total_amount",
-            "tax_amount",
-            "file_name",
-            "status"
-        ]
-    ],
+    df[available_columns],
     use_container_width=True,
-    hide_index=True
+    hide_index=True,
+    column_config={
+        "id": "Invoice ID",
+        "vendor_name": "Vendor",
+        "invoice_date": "Invoice Date",
+        "total_amount": st.column_config.NumberColumn(
+            "Total Amount",
+            format="₹%.2f"
+        ),
+        "tax_amount": st.column_config.NumberColumn(
+            "Tax Amount",
+            format="₹%.2f"
+        ),
+        "file_name": "File Name",
+        "status": "Status"
+    }
 )
 
-st.divider()
 
-# Human review section
+# -------------------------
+# Human Review Section
+# -------------------------
+
+st.divider()
 st.subheader("Invoices Requiring Human Review")
 
-review_df = df[df["status"] == "NEEDS_HUMAN_REVIEW"]
+review_invoices = [
+    invoice for invoice in invoices
+    if invoice.get("status") == "NEEDS_HUMAN_REVIEW"
+]
 
-if review_df.empty:
-    st.success("No invoices currently require review.")
+if not review_invoices:
+    st.success("No invoices are waiting for human review.")
 
 else:
-    for _, invoice in review_df.iterrows():
+    for invoice in review_invoices:
+
+        invoice_id = invoice["id"]
 
         with st.expander(
-            f"Invoice #{invoice['id']} - {invoice['vendor_name']}"
+            f"Invoice #{invoice_id} - "
+            f"{invoice.get('vendor_name', 'Unknown Vendor')}"
         ):
 
-            st.write("Review reason:", invoice["review_reasons"])
+            st.write("**File:**", invoice.get("file_name"))
+            st.write("**Review Reasons:**")
 
-            with st.form(f"correction_form_{invoice['id']}"):
+            for reason in invoice.get("review_reasons", []):
+                st.warning(reason)
+
+            with st.form(key=f"correction_form_{invoice_id}"):
 
                 vendor_name = st.text_input(
                     "Vendor Name",
-                    value=invoice["vendor_name"] or ""
+                    value=invoice.get("vendor_name") or ""
                 )
 
                 invoice_date = st.text_input(
                     "Invoice Date (YYYY-MM-DD)",
-                    value=invoice["invoice_date"] or ""
+                    value=invoice.get("invoice_date") or ""
                 )
 
-                total_missing = st.checkbox(
-                    "Total amount is missing",
-                    value=pd.isna(invoice["total_amount"])
+                total_amount = st.number_input(
+                    "Corrected Total Amount",
+                    min_value=0.0,
+                    value=float(invoice.get("total_amount") or 0),
+                    step=100.0
                 )
-
-                if total_missing:
-                    total_amount = None
-                else:
-                    total_amount = st.number_input(
-                        "Total Amount",
-                        min_value=0.0,
-                        value=float(
-                            invoice["total_amount"]
-                            if pd.notna(invoice["total_amount"])
-                            else 0.0
-                        )
-                    )
 
                 tax_amount = st.number_input(
-                    "Tax Amount",
+                    "Corrected Tax Amount",
                     min_value=0.0,
-                    value=float(
-                        invoice["tax_amount"]
-                        if pd.notna(invoice["tax_amount"])
-                        else 0.0
-                    )
+                    value=float(invoice.get("tax_amount") or 0),
+                    step=100.0
                 )
 
                 submitted = st.form_submit_button(
@@ -160,20 +223,37 @@ else:
                 )
 
                 if submitted:
+
+                    correction_data = {
+                        "vendor_name": vendor_name,
+                        "invoice_date": invoice_date,
+                        "total_amount": total_amount,
+                        "tax_amount": tax_amount
+                    }
+
                     try:
-                        result = correct_and_resolve_invoice(
-                            invoice_id=int(invoice["id"]),
-                            vendor_name=vendor_name,
-                            invoice_date=invoice_date,
-                            total_amount=total_amount,
-                            tax_amount=tax_amount
+                        correction_response = requests.put(
+                            f"{API_BASE_URL}/invoices/{invoice_id}/correct",
+                            json=correction_data,
+                            timeout=60
                         )
 
-                        st.success(
-                            f"Invoice updated! Status: {result['status']}"
+                        if correction_response.status_code == 200:
+                            st.success(
+                                "Correction saved successfully!"
+                            )
+                            st.json(correction_response.json())
+                            st.rerun()
+                        else:
+                            st.error(
+                                f"Correction failed: "
+                                f"{correction_response.text}"
+                            )
+
+                    except requests.exceptions.RequestException as error:
+                        st.error(
+                            f"Could not submit correction: {error}"
                         )
 
-                        st.rerun()
-
-                    except Exception as error:
-                        st.error(f"Correction failed: {error}")
+st.divider()
+st.caption("Invoice Extractor Agent | Powered by FastAPI, Streamlit, SQLite and Gemini AI")
