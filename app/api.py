@@ -4,7 +4,7 @@ from pathlib import Path
 from uuid import uuid4
 from PIL import Image
 from pydantic import BaseModel 
-from database import correct_and_resolve_invoice
+from database import correct_and_resolve_invoice, get_all_invoices
 from extractor import extract_text_from_pdf
 from processor import process_invoice_text
 from database import (
@@ -39,6 +39,15 @@ def home():
         "message": "Invoice Extractor Agent API is running",
         "status": "ACTIVE"
     }
+@app.get("/invoices")
+def list_invoices():
+    try:
+        return get_all_invoices()
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Could not retrieve invoices: {str(error)}"
+        )
 
 
 @app.post("/upload")
